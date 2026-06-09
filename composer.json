@@ -1,0 +1,72 @@
+{
+    "name": "devdojo/billing",
+    "description": "The billing package to make subscriptions and checkout in your Laravel applications easy to use.",
+    "keywords": [
+        "devdojo",
+        "billing",
+        "subscriptions",
+        "checkout",
+        "stripe",
+        "paddle"
+    ],
+    "homepage": "https://github.com/devdojo/billing",
+    "license": "MIT",
+    "type": "library",
+    "version": "0.0.1",
+    "authors": [
+        {
+            "name": "Tony Lea",
+            "email": "tony@devdojo.com",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.2|^8.3|^8.4",
+        "illuminate/support": "^10.0|^11.0|^12.0",
+        "illuminate/database": "^10.0|^11.0|^12.0",
+        "laravel/folio": "^1.0",
+        "livewire/livewire": "^3.0",
+        "livewire/volt": "^1.6.7",
+        "codeat3/blade-phosphor-icons": "^2.0",
+        "devdojo/config-writer": "^0.0.7",
+        "guzzlehttp/guzzle": "^7.5",
+        "spatie/laravel-permission": "^6.0",
+        "stripe/stripe-php": "^16.0|^17.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.15",
+        "orchestra/testbench": "^10.0",
+        "pestphp/pest": "^3.7",
+        "pestphp/pest-plugin-laravel": "^3.1"
+    },
+    "suggest": {
+        "filament/filament": "Required to use the bundled Plan admin resource (BillingPlugin)."
+    },
+    "autoload": {
+        "psr-4": {
+            "Devdojo\\Billing\\": "src",
+            "Devdojo\\Billing\\Database\\Factories\\": "database/factories"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Devdojo\\Billing\\Tests\\": "tests"
+        }
+    },
+    "scripts": {
+        "test": "vendor/bin/pest"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Devdojo\\Billing\\BillingServiceProvider"
+            ]
+        }
+    }
+}

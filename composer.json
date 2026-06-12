@@ -22,15 +22,15 @@
     ],
     "require": {
         "php": "^8.2|^8.3|^8.4",
-        "illuminate/support": "^10.0|^11.0|^12.0",
-        "illuminate/database": "^10.0|^11.0|^12.0",
+        "illuminate/support": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/database": "^10.0|^11.0|^12.0|^13.0",
         "laravel/folio": "^1.0",
-        "livewire/livewire": "^3.0",
+        "livewire/livewire": "^3.0|^4.0",
         "livewire/volt": "^1.6.7",
         "codeat3/blade-phosphor-icons": "^2.0",
         "devdojo/config-writer": "^0.0.7",
         "guzzlehttp/guzzle": "^7.5",
-        "spatie/laravel-permission": "^6.0",
+        "spatie/laravel-permission": "^6.0|^7.0|^8.0",
         "stripe/stripe-php": "^16.0|^17.0"
     },
     "require-dev": {

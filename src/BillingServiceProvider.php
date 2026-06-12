@@ -42,7 +42,7 @@ class BillingServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Always register the user morph alias (also relied on by devdojo/profiles)
+        // Always register the user morph alias (also relied on by devdojo/accounts)
         // and the migrations/commands, regardless of the feature toggle, so data
         // and schema stay intact when billing is turned off and back on.
         $this->registerMorphMap();

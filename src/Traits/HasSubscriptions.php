@@ -117,7 +117,7 @@ trait HasSubscriptions
         }
 
         if (Config::billingProvider() == 'stripe') {
-            $stripe = new StripeClient(Config::stripe('secret_key'));
+            $stripe = app(StripeClient::class);
             $subscriptions = $this->subscriptions()->get();
             foreach ($subscriptions as $subscription) {
                 $invoices = $stripe->invoices->all(['customer' => $subscription->vendor_customer_id, 'limit' => 100]);

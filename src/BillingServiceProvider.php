@@ -9,6 +9,7 @@ use Devdojo\Billing\Http\Middleware\ViewBillingSetup;
 use Devdojo\Billing\Livewire\Checkout;
 use Devdojo\Billing\Livewire\Setup;
 use Devdojo\Billing\Livewire\Update;
+use Devdojo\Billing\Support\Config;
 use Devdojo\Billing\Support\Config as BillingConfig;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Blade;
@@ -18,6 +19,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Folio\Folio;
 use Livewire\Livewire;
 use Livewire\Volt\Volt;
+use Stripe\StripeClient;
 
 class BillingServiceProvider extends ServiceProvider
 {
@@ -31,6 +33,13 @@ class BillingServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/devdojo/billing/language.php', 'devdojo.billing.language');
         $this->mergeConfigFrom(__DIR__.'/../config/devdojo/billing/style.php', 'devdojo.billing.style');
         $this->mergeConfigFrom(__DIR__.'/../config/devdojo/billing/settings.php', 'devdojo.billing.settings');
+
+        // One shared, container-resolved Stripe client: every call site asks
+        // the container instead of newing one up, so tests (and hosts) can
+        // swap in a double with app()->instance(StripeClient::class, …).
+        $this->app->bind(StripeClient::class, function () {
+            return new StripeClient(Config::stripe('secret_key'));
+        });
 
         // Make sure Livewire assets are injected for the billing pages even when
         // the host disables Livewire auto-injection (Octane-compatible).

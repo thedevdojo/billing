@@ -1,5 +1,6 @@
 <?php
 
+use Devdojo\Billing\Http\Middleware\VerifyPaddleWebhookSignature;
 use Devdojo\Billing\Models\Plan;
 use Devdojo\Billing\Models\Subscription;
 use Devdojo\Billing\Tests\Models\User;
@@ -36,7 +37,7 @@ test('subscription.canceled webhook cancels the subscription and resets the role
         'seats' => 1,
     ]);
 
-    $this->withoutMiddleware(\Devdojo\Billing\Http\Middleware\VerifyPaddleWebhookSignature::class)
+    $this->withoutMiddleware(VerifyPaddleWebhookSignature::class)
         ->postJson('/webhook/paddle', [
             'event_type' => 'subscription.canceled',
             'data' => ['id' => 'sub_paddle_123'],
@@ -51,7 +52,7 @@ test('subscription.canceled webhook cancels the subscription and resets the role
 });
 
 test('unknown paddle events are acknowledged without side effects', function () {
-    $this->withoutMiddleware(\Devdojo\Billing\Http\Middleware\VerifyPaddleWebhookSignature::class)
+    $this->withoutMiddleware(VerifyPaddleWebhookSignature::class)
         ->postJson('/webhook/paddle', ['event_type' => 'transaction.completed'])
         ->assertOk()
         ->assertJson(['message' => 'Webhook handled successfully']);

@@ -85,11 +85,21 @@ class Update extends Component
             $subscription->save();
 
             $this->js("window.dispatchEvent(new CustomEvent('close-modal', { detail: { id: 'cancel-modal' }}));");
-            Notification::make()
-                ->title('Cancellation scheduled.')
-                ->success()
-                ->send();
+            $this->notify('Cancellation scheduled.');
         }
+    }
+
+    /**
+     * Filament is a soft dependency (only required for the bundled admin
+     * resource) — notify through it when present, stay silent otherwise.
+     */
+    protected function notify(string $title): void
+    {
+        if (! class_exists(Notification::class)) {
+            return;
+        }
+
+        Notification::make()->title($title)->success()->send();
     }
 
     public function cancelImmediately()

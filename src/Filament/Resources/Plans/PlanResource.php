@@ -23,6 +23,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\BooleanColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Spatie\Permission\Models\Role;
 
 class PlanResource extends Resource
 {
@@ -36,7 +37,7 @@ class PlanResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        $roleModel = config('devdojo.billing.settings.role_model', \Spatie\Permission\Models\Role::class);
+        $roleModel = config('devdojo.billing.settings.role_model', Role::class);
 
         return $schema
             ->components([

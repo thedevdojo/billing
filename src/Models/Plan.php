@@ -2,8 +2,10 @@
 
 namespace Devdojo\Billing\Models;
 
+use Devdojo\Billing\Database\Factories\PlanFactory;
 use Devdojo\Billing\Support\Config;
 use Exception;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +13,14 @@ use Illuminate\Support\Facades\Cache;
 
 class Plan extends Model
 {
+    use HasFactory;
+
     protected $guarded = [];
+
+    protected static function newFactory(): PlanFactory
+    {
+        return PlanFactory::new();
+    }
 
     protected $casts = [
         'limits' => 'array',

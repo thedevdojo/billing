@@ -3,6 +3,7 @@
 namespace Devdojo\Billing\Tests;
 
 use Devdojo\Billing\BillingServiceProvider;
+use Devdojo\Billing\Tests\Models\User;
 use Devdojo\ConfigWriter\ServiceProvider as ConfigWriterServiceProvider;
 use Laravel\Folio\FolioServiceProvider;
 use Livewire\LivewireServiceProvider;
@@ -34,8 +35,8 @@ class TestCase extends Orchestra
         ]);
 
         // Point the package at the test User model.
-        $app['config']->set('auth.providers.users.model', \Devdojo\Billing\Tests\Models\User::class);
-        $app['config']->set('devdojo.billing.settings.user_model', \Devdojo\Billing\Tests\Models\User::class);
+        $app['config']->set('auth.providers.users.model', User::class);
+        $app['config']->set('devdojo.billing.settings.user_model', User::class);
     }
 
     protected function defineDatabaseMigrations(): void

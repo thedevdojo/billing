@@ -2,7 +2,6 @@
 
 namespace Devdojo\Billing\Http\Controllers;
 
-use Devdojo\Billing\Support\Config;
 use Illuminate\Http\RedirectResponse;
 use Stripe\StripeClient;
 
@@ -12,7 +11,7 @@ class Stripe extends Controller
     {
         $latest_active_subscription = auth()->user()->latestSubscription();
 
-        $stripe = new StripeClient(Config::stripe('secret_key'));
+        $stripe = app(StripeClient::class);
 
         $stripe->billingPortal->configurations->create([
             'business_profile' => [

@@ -9,9 +9,8 @@ use Devdojo\Billing\Models\Subscription;
 use Devdojo\Billing\Support\Config;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Stripe\Checkout\Session;
 use Stripe\Exception\SignatureVerificationException;
-use Stripe\Stripe;
+use Stripe\StripeClient;
 use Stripe\Webhook;
 use UnexpectedValueException;
 
@@ -31,13 +30,9 @@ class StripeWebhook extends Controller
                 Config::stripe('webhook_secret')
             );
         } catch (UnexpectedValueException $e) {
-            // Invalid payload
-            http_response_code(400);
-            exit();
+            return response('Invalid payload', 400);
         } catch (SignatureVerificationException $e) {
-            // Invalid signature
-            http_response_code(400);
-            exit();
+            return response('Invalid signature', 400);
         }
 
         if ($event->type == 'checkout.session.completed'
@@ -85,13 +80,11 @@ class StripeWebhook extends Controller
             }
         }
 
-        http_response_code(200);
+        return response('Webhook handled', 200);
     }
 
     public function fulfill_checkout($session_id, $event): void
     {
-        Stripe::setApiKey(Config::stripe('secret_key'));
-
         // Make this function safe to run multiple times,
         // even concurrently, with the same session ID
         $cacheKey = 'stripe_checkout_session_'.$session_id;
@@ -101,8 +94,9 @@ class StripeWebhook extends Controller
 
         Cache::put($cacheKey, true, now()->addHours(24)); // Store session ID in cache for 24 hours
 
-        // Retrieve the Checkout Session from the API with line_items expanded
-        $checkout_session = Session::retrieve($session_id);
+        // Retrieve the Checkout Session from the API. Resolved through the
+        // container so tests (and hosts) can swap the client.
+        $checkout_session = app(StripeClient::class)->checkout->sessions->retrieve($session_id);
 
         // Check the Checkout Session's payment_status property
         // to determine if fulfillment should be peformed
@@ -123,8 +117,13 @@ class StripeWebhook extends Controller
             $user = $userClass::find($billable_id);
 
             $plan = Plan::find($plan_id);
-            $user->syncRoles([]);
-            $user->assignRole($plan->role->name);
+
+            // Hosts without a Spatie-compatible role API still get the
+            // subscription row; role sync is best-effort.
+            if ($user && method_exists($user, 'syncRoles')) {
+                $user->syncRoles([]);
+                $user->assignRole($plan->role->name);
+            }
 
             Subscription::create([
                 'billable_type' => $billable_type,
@@ -138,7 +137,9 @@ class StripeWebhook extends Controller
                 'seats' => 1,
             ]);
 
-            $user->clearUserCache();
+            if ($user && method_exists($user, 'clearUserCache')) {
+                $user->clearUserCache();
+            }
         }
     }
 }

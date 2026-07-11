@@ -21,7 +21,7 @@ test('checkout reports both cycles when plans have monthly and yearly prices', f
         'active' => true, 'role_id' => $this->role->id,
     ]);
 
-    $component = new Checkout();
+    $component = new Checkout;
     $component->updateCycleBasedOnPlans();
 
     expect($component->billing_cycle_available)->toBe('both');
@@ -34,7 +34,7 @@ test('checkout reports monthly only when no yearly price ids exist', function ()
         'active' => true, 'role_id' => $this->role->id,
     ]);
 
-    $component = new Checkout();
+    $component = new Checkout;
     $component->updateCycleBasedOnPlans();
 
     expect($component->billing_cycle_available)->toBe('month');
@@ -47,7 +47,7 @@ test('checkout reports yearly only and selects yearly when no monthly price ids 
         'active' => true, 'role_id' => $this->role->id,
     ]);
 
-    $component = new Checkout();
+    $component = new Checkout;
     $component->updateCycleBasedOnPlans();
 
     expect($component->billing_cycle_available)->toBe('year')

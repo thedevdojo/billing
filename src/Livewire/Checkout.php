@@ -2,7 +2,7 @@
 
 namespace Devdojo\Billing\Livewire;
 
-use Devdojo\Billing\Actions\Paddle\AddSubscriptionIdFromTransaction;
+use Devdojo\Billing\Jobs\ResolvePaddleSubscriptionId;
 use Devdojo\Billing\Models\Plan;
 use Devdojo\Billing\Models\Subscription;
 use Devdojo\Billing\Support\Config;
@@ -43,7 +43,7 @@ class Checkout extends Component
 
     public function redirectToStripeCheckout(Plan $plan)
     {
-        $stripe = new StripeClient(Config::stripe('secret_key'));
+        $stripe = app(StripeClient::class);
 
         $price_id = $this->billing_cycle_selected == 'month' ? $plan->monthly_price_id : $plan->yearly_price_id ?? null;
 
@@ -92,16 +92,13 @@ class Checkout extends Component
     #[On('savePaddleSubscription')]
     public function savePaddleSubscription($transactionId)
     {
-        $subscription = app(AddSubscriptionIdFromTransaction::class)($transactionId);
-        if (! is_null($subscription)) {
-            return redirect()->to('/subscription/welcome');
-        }
+        // The subscription row is already active (verifyPaddleTransaction);
+        // only Paddle's subscription id may still be missing. Backfill it on
+        // the queue with backoff instead of blocking this request on
+        // repeated Paddle polls.
+        ResolvePaddleSubscriptionId::dispatch($transactionId);
 
-        $this->js('closeLoader()');
-        Notification::make()
-            ->title('Unable to obtain subscription information from payment provider.')
-            ->danger()
-            ->send();
+        return redirect()->to('/subscription/welcome');
     }
 
     #[On('verifyPaddleTransaction')]
@@ -128,16 +125,15 @@ class Checkout extends Component
 
             if (! isset($plan->id)) {
                 $this->js('Paddle.Checkout.close()');
-                Notification::make()
-                    ->title('Plan Price ID not found. Something went wrong during the checkout process')
-                    ->success()
-                    ->send();
+                $this->notify('Plan Price ID not found. Something went wrong during the checkout process');
 
                 return;
             }
 
-            auth()->user()->syncRoles([]);
-            auth()->user()->assignRole($plan->role->name);
+            if (method_exists(auth()->user(), 'syncRoles')) {
+                auth()->user()->syncRoles([]);
+                auth()->user()->assignRole($plan->role->name);
+            }
 
             Subscription::create([
                 'billable_type' => 'user',
@@ -155,11 +151,23 @@ class Checkout extends Component
             $this->js('savePaddleSubscription("'.$transactionId.'")');
         } else {
             $this->js('Paddle.Checkout.close()');
-            Notification::make()
-                ->title('Error processing the transaction. Please try again.')
-                ->danger()
-                ->send();
+            $this->notify('Error processing the transaction. Please try again.', 'danger');
         }
+    }
+
+    /**
+     * Filament is a soft dependency (only required for the bundled admin
+     * resource) — notify through it when present, stay silent otherwise.
+     */
+    protected function notify(string $title, string $level = 'success'): void
+    {
+        if (! class_exists(Notification::class)) {
+            return;
+        }
+
+        $notification = Notification::make()->title($title);
+        $level === 'danger' ? $notification->danger() : $notification->success();
+        $notification->send();
     }
 
     public function switchPlan(Plan $plan)

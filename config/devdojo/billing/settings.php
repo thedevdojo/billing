@@ -1,5 +1,7 @@
 <?php
 
+use Spatie\Permission\Models\Role;
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -19,7 +21,7 @@ return [
     | package resolve it from config('auth.providers.users.model').
     */
     'user_model' => env('BILLING_USER_MODEL'),
-    'role_model' => \Spatie\Permission\Models\Role::class,
+    'role_model' => Role::class,
 
     /*
     |--------------------------------------------------------------------------

@@ -34,18 +34,44 @@ class Checkout extends Component
         $this->paddle_url = (Config::paddle('env') == 'sandbox') ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
         $this->updateCycleBasedOnPlans();
 
-        if ($this->change) {
-            // if we are changing the user plan as opposed to checking out the first time.
-            $this->userSubscription = auth()->user()->subscription;
-            $this->userPlan = auth()->user()->subscription->plan;
+        // Existing subscribers see their plan marked and change plans through
+        // the portal (Stripe) or the switch modal (Paddle) instead of a fresh
+        // checkout, so the view always needs their subscription in hand.
+        if ($this->change || auth()->user()?->subscriber()) {
+            $this->userSubscription = auth()->user()->latestSubscription();
+            $this->userPlan = $this->userSubscription?->plan;
+
+            $cycle = $this->userSubscription?->cycle;
+            if ($cycle && in_array($this->billing_cycle_available, ['both', $cycle])) {
+                $this->billing_cycle_selected = $cycle;
+            }
         }
     }
 
     public function redirectToStripeCheckout(Plan $plan)
     {
-        $stripe = app(StripeClient::class);
+        // An active subscriber changes plans through the customer portal so
+        // Stripe prorates the switch — a second Checkout session would stack
+        // a second subscription on the same customer.
+        if (auth()->user()->subscriber()) {
+            return redirect()->route('stripe.portal');
+        }
+
+        if (blank(Config::stripe('secret_key'))) {
+            $this->notify('Billing is not configured yet — add your Stripe keys to check out.', 'danger');
+
+            return;
+        }
 
         $price_id = $this->billing_cycle_selected == 'month' ? $plan->monthly_price_id : $plan->yearly_price_id ?? null;
+
+        if (blank($price_id)) {
+            $this->notify('This plan is not available for checkout yet.', 'danger');
+
+            return;
+        }
+
+        $stripe = app(StripeClient::class);
 
         $checkout_session = $stripe->checkout->sessions->create([
             'line_items' => [[
@@ -59,8 +85,13 @@ class Checkout extends Component
                 'billing_cycle' => $this->billing_cycle_selected,
             ],
             'mode' => 'subscription',
-            'success_url' => url('subscription/welcome'),
-            'cancel_url' => url('settings/subscription'),
+            // Prefill the customer's email and let them apply promo codes —
+            // the small things that make hosted checkout feel first-party.
+            'customer_email' => auth()->user()->email,
+            'client_reference_id' => (string) auth()->user()->id,
+            'allow_promotion_codes' => true,
+            'success_url' => url(config('devdojo.billing.settings.checkout_success_path', 'subscription/welcome')),
+            'cancel_url' => url('billing/checkout'),
         ]);
 
         return redirect()->to($checkout_session->url);
@@ -72,10 +103,13 @@ class Checkout extends Component
         $hasMonthly = false;
         $hasYearly = false;
         foreach ($plans as $plan) {
-            if (! empty($plan->monthly_price_id)) {
+            // A cycle counts when it's sellable (has a vendor price id) OR
+            // merely displayable (has a price) — a priced plan awaiting its
+            // Stripe ids should still show both views.
+            if (! empty($plan->monthly_price_id) || (is_numeric($plan->monthly_price) && $plan->monthly_price > 0)) {
                 $hasMonthly = true;
             }
-            if (! empty($plan->yearly_price_id)) {
+            if (! empty($plan->yearly_price_id) || (is_numeric($plan->yearly_price) && $plan->yearly_price > 0)) {
                 $hasYearly = true;
             }
         }

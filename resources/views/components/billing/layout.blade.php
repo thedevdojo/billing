@@ -2,25 +2,31 @@
     'title' => 'Billing',
 ])
 
+{{--
+    The generic billing shell — a quiet, focused checkout surface. Apps with
+    their own design system shadow this component (an app-level
+    resources/views/components/billing/layout.blade.php wins) to put the
+    billing pages in their own chrome.
+--}}
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="bg-gray-50">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-[#fafafa] antialiased">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title }} — {{ config('app.name') }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>[x-cloak] { display: none !important; }</style>
     @livewireStyles
 </head>
-<body class="min-h-screen text-gray-900 antialiased">
-    <div class="max-w-5xl px-4 py-10 mx-auto sm:px-6 lg:px-8">
-        {{-- Branded logo --}}
-        <div class="flex items-center justify-center mb-10">
+<body class="min-h-full text-gray-950">
+    <div class="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+        <div class="mb-10 flex items-center justify-center">
             @php($logo = config('devdojo.billing.style.logo'))
             @if($logo)
-                <img src="{{ $logo }}" style="height: {{ config('devdojo.billing.style.logo_height', 36) }}px" alt="{{ config('app.name') }}">
+                <a href="{{ url('/') }}"><img src="{{ $logo }}" style="height: {{ config('devdojo.billing.style.logo_height', 36) }}px" alt="{{ config('app.name') }}"></a>
             @else
-                <span class="text-xl font-bold tracking-tight">{{ config('app.name') }}</span>
+                <a href="{{ url('/') }}" class="text-xl font-bold tracking-tight">{{ config('app.name') }}</a>
             @endif
         </div>
 

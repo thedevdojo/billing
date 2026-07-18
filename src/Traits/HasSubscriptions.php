@@ -118,15 +118,25 @@ trait HasSubscriptions
 
         if (Config::billingProvider() == 'stripe') {
             $stripe = app(StripeClient::class);
-            $subscriptions = $this->subscriptions()->get();
-            foreach ($subscriptions as $subscription) {
-                $invoices = $stripe->invoices->all(['customer' => $subscription->vendor_customer_id, 'limit' => 100]);
+
+            // One fetch per distinct Stripe customer — several subscription
+            // rows usually share a customer, and refetching per row listed
+            // every invoice more than once.
+            $customerIds = $this->subscriptions()->get()->pluck('vendor_customer_id')->filter()->unique();
+
+            foreach ($customerIds as $customerId) {
+                $invoices = $stripe->invoices->all(['customer' => $customerId, 'limit' => 100]);
 
                 foreach ($invoices as $invoice) {
+                    // Stripe's `created` is a unix timestamp — Carbon::parse
+                    // can't read it.
                     array_push($user_invoices, (object) [
                         'id' => $invoice->id,
-                        'created' => Carbon::parse($invoice->created)->isoFormat('MMMM Do YYYY, h:mm:ss a'),
+                        'number' => $invoice->number ?? null,
+                        'status' => $invoice->status ?? null,
+                        'created' => Carbon::createFromTimestamp($invoice->created)->isoFormat('MMM D, YYYY'),
                         'total' => number_format(($invoice->total / 100), 2, '.', ' '),
+                        'currency' => strtoupper($invoice->currency ?? 'usd'),
                         'download' => $invoice->invoice_pdf,
                     ]);
                 }
@@ -140,8 +150,11 @@ trait HasSubscriptions
             foreach ($responseJson->data as $invoice) {
                 array_push($user_invoices, (object) [
                     'id' => $invoice->id,
-                    'created' => Carbon::parse($invoice->created_at)->isoFormat('MMMM Do YYYY, h:mm:ss a'),
+                    'number' => $invoice->invoice_number ?? null,
+                    'status' => $invoice->status ?? null,
+                    'created' => Carbon::parse($invoice->created_at)->isoFormat('MMM D, YYYY'),
                     'total' => number_format(($invoice->details->totals->subtotal / 100), 2, '.', ' '),
+                    'currency' => $invoice->currency_code ?? 'USD',
                     'download' => '/settings/invoices/'.$invoice->id,
                 ]);
             }

@@ -7,7 +7,7 @@ name('billing.checkout');
 
 ?>
 
-<x-billing.layout title="Checkout">
+<x-billing.layout title="Plans">
     <div class="max-w-2xl mx-auto mb-8 text-center">
         <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ config('devdojo.billing.language.subscriptions.header') }}</h1>
         <p class="mt-2 text-sm text-gray-500">{{ config('devdojo.billing.language.subscriptions.description') }}</p>

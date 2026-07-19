@@ -50,6 +50,8 @@ class Subscription extends Model
     protected function casts(): array
     {
         return [
+            'trial_ends_at' => 'datetime',
+            'ends_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'last_payment_at' => 'datetime',
             'next_payment_at' => 'datetime',

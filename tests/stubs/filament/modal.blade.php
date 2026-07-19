@@ -1,1 +1,1 @@
-<div data-stub="filament-modal">{{ $slot ?? '' }}</div>
+<div data-stub="filament-modal" {{ $attributes }}>{{ $slot ?? '' }}</div>

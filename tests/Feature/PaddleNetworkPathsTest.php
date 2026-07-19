@@ -150,6 +150,57 @@ test('switchPlan prorates immediately through the paddle api and re-plans locall
         ->and($this->user->fresh()->hasRole('premium'))->toBeTrue();
 });
 
+test('switchPlan without a price id for the selected cycle never calls paddle', function () {
+    Http::fake();
+
+    $this->user->syncRoles(['pro']);
+
+    $subscription = Subscription::create([
+        'billable_type' => 'user', 'billable_id' => $this->user->id,
+        'plan_id' => $this->pro->id, 'vendor_slug' => 'paddle',
+        'vendor_subscription_id' => 'sub_pdl_1',
+        'cycle' => 'month', 'status' => 'active', 'seats' => 1,
+    ]);
+
+    $this->actingAs($this->user);
+
+    // Premium has no yearly price id — the switch must stop at the guard
+    // (notify() is a no-op here without Filament, so the observable contract
+    // is: no redirect, no API call, no local change).
+    $result = bareCheckout('year')->switchPlan($this->premium);
+
+    Http::assertNothingSent();
+
+    expect($result)->toBeNull()
+        ->and($subscription->fresh()->plan_id)->toBe($this->pro->id)
+        ->and($this->user->fresh()->hasRole('pro'))->toBeTrue();
+});
+
+test('switchPlan keeps the local subscription untouched when the paddle api rejects the switch', function () {
+    Http::fake([
+        'sandbox-api.paddle.com/subscriptions/sub_pdl_1' => Http::response(['error' => ['code' => 'conflict']], 409),
+    ]);
+
+    $this->user->syncRoles(['pro']);
+
+    $subscription = Subscription::create([
+        'billable_type' => 'user', 'billable_id' => $this->user->id,
+        'plan_id' => $this->pro->id, 'vendor_slug' => 'paddle',
+        'vendor_subscription_id' => 'sub_pdl_1',
+        'cycle' => 'month', 'status' => 'active', 'seats' => 1,
+    ]);
+
+    $this->actingAs($this->user);
+
+    $result = bareCheckout()->switchPlan($this->premium);
+
+    // No redirect, and the local subscription still reflects the old plan.
+    expect($result)->toBeNull()
+        ->and($subscription->fresh()->plan_id)->toBe($this->pro->id)
+        ->and($subscription->fresh()->cycle)->toBe('month')
+        ->and($this->user->fresh()->hasRole('pro'))->toBeTrue();
+});
+
 test('cancel schedules the cancellation at period end and stamps ends_at', function () {
     Http::fake([
         'sandbox-api.paddle.com/subscriptions/sub_pdl_1' => Http::response([

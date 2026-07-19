@@ -210,6 +210,12 @@ class Checkout extends Component
 
         $price_id = ($this->billing_cycle_selected == 'month') ? $plan->monthly_price_id : $plan->yearly_price_id ?? null;
 
+        if (blank($price_id)) {
+            $this->notify('This plan is not available for the selected billing cycle.', 'danger');
+
+            return;
+        }
+
         $response = Http::withToken(Config::paddle('api_key'))->patch(
             $this->paddle_url.'/subscriptions/'.$subscription->vendor_subscription_id,
             [
@@ -223,14 +229,20 @@ class Checkout extends Component
             ]
         );
 
-        if ($response->successful()) {
-            $subscription->plan_id = $plan->id;
-            $subscription->cycle = $this->billing_cycle_selected;
-            $subscription->save();
-            $subscription->user->switchPlans($plan);
+        // A failed switch must not silently strand the user — surface it and
+        // leave the local subscription untouched.
+        if (! $response->successful()) {
+            $this->notify('We could not switch your plan. Please try again or contact support.', 'danger');
 
-            return redirect()->to('/settings/subscription')->with(['update' => true]);
+            return;
         }
+
+        $subscription->plan_id = $plan->id;
+        $subscription->cycle = $this->billing_cycle_selected;
+        $subscription->save();
+        $subscription->user->switchPlans($plan);
+
+        return redirect()->to('/settings/subscription')->with(['update' => true]);
     }
 
     public function render()

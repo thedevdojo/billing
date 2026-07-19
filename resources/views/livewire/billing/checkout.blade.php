@@ -33,6 +33,13 @@
 
         <x-billing.billing_cycle_toggle :savings="$savings" />
 
+        @if($plans->isEmpty())
+            <div class="w-full max-w-sm rounded-2xl bg-white p-8 text-center ring-1 ring-gray-950/10 dark:bg-neutral-900 dark:ring-white/10">
+                <p class="text-sm font-semibold text-gray-950 dark:text-white">No plans are available right now</p>
+                <p class="mt-1 text-[13px] leading-relaxed text-gray-500 dark:text-neutral-400">Please check back soon.</p>
+            </div>
+        @endif
+
         <div @class([
             'grid w-full gap-5',
             'max-w-sm' => $columns === 1,
@@ -131,7 +138,8 @@
                             @endif
                         @else
                             @if($change)
-                                <x-filament::modal width="lg" id="change-plan-modal">
+                                {{-- Suffix the ids with the plan — this block repeats per plan card, and duplicate ids break the close-modal dispatch. --}}
+                                <x-filament::modal width="lg" id="change-plan-modal-{{ $plan->id }}">
                                     <x-slot name="trigger">
                                         @if($userPlan && $plan->id == $userPlan->id)
                                             <x-billing.button rounded="md" color="{{ config('devdojo.billing.style.color') }}" x-show="billing_cycle_selected == '{{ $userSubscription->cycle }}'">You are currently on this plan</x-billing.button>
@@ -149,13 +157,13 @@
                                                 <svg class="w-6 h-6 text-blue-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" fill="none"/><circle cx="128" cy="120" r="40" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="16"/><path d="M63.8,199.37a72,72,0,0,1,128.4,0" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="16"/><polyline points="200 128 224 152 248 128" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="16"/><polyline points="8 128 32 104 56 128" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="16"/><path d="M32,104v24a96,96,0,0,0,174,56" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="16"/><path d="M224,152V128A96,96,0,0,0,50,72" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="16"/></svg>
                                             </div>
                                             <div class="mt-3 mb-5 text-center">
-                                                <h3 class="text-base font-semibold leading-6 text-gray-900" id="modal-title">Switch Subscription Plans</h3>
+                                                <h3 class="text-base font-semibold leading-6 text-gray-900" id="modal-title-{{ $plan->id }}">Switch Subscription Plans</h3>
                                                 <div class="max-w-xs mt-2">
                                                     <p class="text-sm text-gray-500">Are you sure you want to change your current subscription plan?</p>
                                                 </div>
                                             </div>
                                             <div class="relative flex items-center w-full space-x-3">
-                                                <x-button x-on:click="$dispatch('close-modal', { id: 'change-plan-modal' })" color="secondary" class="w-1/2">Cancel</x-button>
+                                                <x-button x-on:click="$dispatch('close-modal', { id: 'change-plan-modal-{{ $plan->id }}' })" color="secondary" class="w-1/2">Cancel</x-button>
                                                 <x-button wire:click="switchPlan('{{ $plan->id }}')" color="info" class="w-1/2">Yes, Switch Plans</x-button>
                                             </div>
                                         </div>

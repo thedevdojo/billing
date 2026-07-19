@@ -78,6 +78,10 @@ trait HasSubscriptions
     {
         $latest_subscription = $this->latestSubscription();
 
+        if (! $latest_subscription) {
+            return null;
+        }
+
         return Plan::find($latest_subscription->plan_id);
     }
 
@@ -85,7 +89,15 @@ trait HasSubscriptions
     {
         $latest_subscription = $this->latestSubscription();
 
-        return ($latest_subscription->cycle == 'month') ? 'Monthly' : 'Yearly';
+        if (! $latest_subscription) {
+            return null;
+        }
+
+        return match ($latest_subscription->cycle) {
+            'month' => 'Monthly',
+            'onetime' => 'Lifetime',
+            default => 'Yearly',
+        };
     }
 
     public function latestSubscription()
@@ -113,7 +125,7 @@ trait HasSubscriptions
         $user_invoices = [];
 
         if ($this->subscriptions()->doesntExist()) {
-            return;
+            return $user_invoices;
         }
 
         if (Config::billingProvider() == 'stripe') {
@@ -142,11 +154,31 @@ trait HasSubscriptions
                 }
             }
         } else {
+            // Only cancelled subscriptions leave the active-only relation
+            // empty — there is nothing to list against Paddle then.
+            $subscription = $this->subscription;
+
+            if (! $subscription) {
+                return $user_invoices;
+            }
+
             $paddle_url = (Config::paddle('env') == 'sandbox') ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
             $response = Http::withToken(Config::paddle('api_key'))->get($paddle_url.'/transactions', [
-                'subscription_id' => $this->subscription->vendor_subscription_id,
+                'subscription_id' => $subscription->vendor_subscription_id,
             ]);
+
+            // A failed or malformed Paddle response yields an empty list —
+            // never a fatal on a missing `data` key.
+            if ($response->failed()) {
+                return $user_invoices;
+            }
+
             $responseJson = json_decode($response->body());
+
+            if (! isset($responseJson->data) || ! is_iterable($responseJson->data)) {
+                return $user_invoices;
+            }
+
             foreach ($responseJson->data as $invoice) {
                 array_push($user_invoices, (object) [
                     'id' => $invoice->id,

@@ -270,13 +270,13 @@ The `HasSubscriptions` trait adds these methods to your `User`:
 $user->subscriber();                 // bool — has an active subscription? (cached 5 min)
 $user->subscribedToPlan('Pro');      // bool — active sub to a plan by name? (cached)
 $user->onTrial();                    // bool — on trial and not yet subscribed?
-$user->plan();                       // Plan — the current plan
-$user->planInterval();               // 'Monthly' | 'Yearly'
+$user->plan();                       // Plan|null — the current plan (null when not subscribed)
+$user->planInterval();               // 'Monthly' | 'Yearly' | 'Lifetime' — null when not subscribed
 $user->latestSubscription();         // Subscription|null — most recent active
 $user->subscription;                 // HasOne — active subscription relation
 $user->subscriptions;                // HasMany — all of the user's subscriptions
 $user->switchPlans($plan);           // sync roles to a new plan's role
-$user->invoices();                   // array — invoices from Stripe/Paddle
+$user->invoices();                   // array — invoices from Stripe/Paddle ([] when there are none)
 $user->clearUserCache();             // bust the subscriber/role caches
 ```
 

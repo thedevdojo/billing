@@ -3,6 +3,7 @@
 namespace Devdojo\Billing;
 
 use Devdojo\Billing\Console\Commands\CancelExpiredSubscriptions;
+use Devdojo\Billing\Console\Commands\SetPlanPriceIds;
 use Devdojo\Billing\Http\Middleware\Subscribed;
 use Devdojo\Billing\Http\Middleware\VerifyPaddleWebhookSignature;
 use Devdojo\Billing\Http\Middleware\ViewBillingSetup;
@@ -59,6 +60,7 @@ class BillingServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 CancelExpiredSubscriptions::class,
+                SetPlanPriceIds::class,
             ]);
 
             $this->registerPublishing();

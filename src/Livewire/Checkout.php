@@ -126,6 +126,12 @@ class Checkout extends Component
     #[On('savePaddleSubscription')]
     public function savePaddleSubscription($transactionId)
     {
+        if ($this->billing_provider !== 'paddle') {
+            $this->notify('Subscription changes are managed in the billing portal.', 'danger');
+
+            return;
+        }
+
         // The subscription row is already active (verifyPaddleTransaction);
         // only Paddle's subscription id may still be missing. Backfill it on
         // the queue with backoff instead of blocking this request on
@@ -138,6 +144,15 @@ class Checkout extends Component
     #[On('verifyPaddleTransaction')]
     public function verifyPaddleTransaction($transactionId)
     {
+        // #[On] listeners are client-dispatchable: under any non-Paddle
+        // provider this must never look up a transaction and grant a
+        // subscription/role from it.
+        if ($this->billing_provider !== 'paddle') {
+            $this->notify('Subscription changes are managed in the billing portal.', 'danger');
+
+            return;
+        }
+
         $transaction = null;
 
         $response = Http::withToken(Config::paddle('api_key'))->get($this->paddle_url.'/transactions/'.$transactionId);
@@ -206,6 +221,15 @@ class Checkout extends Component
 
     public function switchPlan(Plan $plan)
     {
+        // Paddle-only: the button is hidden under Stripe, but a Livewire
+        // method stays invokable on any mounted component — never let a
+        // crafted request drive the Paddle API against a Stripe account.
+        if ($this->billing_provider !== 'paddle') {
+            $this->notify('Subscription changes are managed in the billing portal.', 'danger');
+
+            return;
+        }
+
         $subscription = auth()->user()->subscription;
 
         $price_id = ($this->billing_cycle_selected == 'month') ? $plan->monthly_price_id : $plan->yearly_price_id ?? null;

@@ -72,6 +72,14 @@ class Update extends Component
 
     public function cancel()
     {
+        // Paddle-only: under Stripe, cancellation lives in the billing
+        // portal — never drive the Paddle API from a Stripe account.
+        if (Config::billingProvider() !== 'paddle') {
+            $this->notify('Manage your subscription in the billing portal.');
+
+            return;
+        }
+
         $subscription = auth()->user()->latestSubscription();
         $response = Http::withToken(Config::paddle('api_key'))->post($this->paddle_url.'/subscriptions/'.$subscription->vendor_subscription_id.'/cancel', [
             'reason' => 'Customer requested cancellation',
@@ -104,6 +112,14 @@ class Update extends Component
 
     public function cancelImmediately()
     {
+        // Paddle-only: under Stripe, cancellation lives in the billing
+        // portal — never drive the Paddle API from a Stripe account.
+        if (Config::billingProvider() !== 'paddle') {
+            $this->notify('Manage your subscription in the billing portal.');
+
+            return;
+        }
+
         $subscription = auth()->user()->subscription;
 
         $response = Http::withToken(Config::paddle('api_key'))->post($this->paddle_url.'/subscriptions/'.$subscription->vendor_subscription_id.'/cancel', [

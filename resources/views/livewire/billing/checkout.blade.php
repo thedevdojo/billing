@@ -7,7 +7,12 @@
         $paidPlans = $plans->filter(fn ($p) => filled($p->monthly_price_id) || filled($p->yearly_price_id)
             || (is_numeric($p->monthly_price) && $p->monthly_price > 0)
             || (is_numeric($p->yearly_price) && $p->yearly_price > 0));
-        $highlightId = $paidPlans->sortBy([['sort_order', 'desc'], ['id', 'desc']])->first()?->id;
+        // 3+ paid tiers: highlight the middle one (the classic "most
+        // popular" slot); 1–2 tiers: the top tier.
+        $sortedPaid = $paidPlans->sortBy([['sort_order', 'asc'], ['id', 'asc']])->values();
+        $highlightId = $sortedPaid->count() >= 3
+            ? $sortedPaid->get(intdiv($sortedPaid->count() - 1, 2))?->id
+            : $sortedPaid->last()?->id;
 
         // The yearly-savings chip: best discount across paid plans.
         $savings = $paidPlans
@@ -17,7 +22,7 @@
             ->max();
 
         $isSubscriber = auth()->check() && method_exists(auth()->user(), 'subscriber') && auth()->user()->subscriber();
-        $columns = min(max($plans->count(), 1), 3);
+        $columns = min(max($plans->count(), 1), 4);
     @endphp
 
     <div x-data="{
@@ -45,6 +50,7 @@
             'max-w-sm' => $columns === 1,
             'max-w-3xl sm:grid-cols-2' => $columns === 2,
             'max-w-5xl sm:grid-cols-2 lg:grid-cols-3' => $columns === 3,
+            'max-w-6xl sm:grid-cols-2 lg:grid-cols-4' => $columns === 4,
         ])>
             @foreach($plans as $plan)
                 @php

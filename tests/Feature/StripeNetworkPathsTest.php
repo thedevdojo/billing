@@ -156,6 +156,36 @@ test('customer.subscription.updated re-plans the local subscription and stamps e
         ->and($subscription->ends_at)->not->toBeNull();
 });
 
+test('customer.subscription.updated with a retired price id keeps the current plan and still stamps ends_at', function () {
+    $this->user->syncRoles(['pro']);
+
+    $subscription = Subscription::create([
+        'billable_type' => 'user', 'billable_id' => $this->user->id,
+        'plan_id' => $this->pro->id, 'vendor_slug' => 'stripe',
+        'vendor_customer_id' => 'cus_123', 'vendor_subscription_id' => 'sub_stripe_123',
+        'cycle' => 'month', 'status' => 'active', 'seats' => 1,
+    ]);
+
+    // The subscriber signed up on a price that has since been repriced away —
+    // no plan row carries price_legacy_month anymore. Cancelling from the
+    // customer portal must still land cleanly.
+    postStripeWebhook($this, [
+        'id' => 'evt_4', 'object' => 'event', 'type' => 'customer.subscription.updated',
+        'data' => ['object' => [
+            'id' => 'sub_stripe_123', 'object' => 'subscription',
+            'cancel_at' => now()->addMonth()->timestamp,
+            'plan' => ['id' => 'price_legacy_month', 'interval' => 'month'],
+        ]],
+    ])->assertOk();
+
+    $subscription->refresh();
+
+    expect((int) $subscription->plan_id)->toBe($this->pro->id)
+        ->and($subscription->cycle)->toBe('month')
+        ->and($subscription->ends_at)->not->toBeNull()
+        ->and($this->user->fresh()->hasRole('pro'))->toBeTrue();
+});
+
 test('customer.subscription.deleted cancels the local subscription and resets the role', function () {
     $this->user->syncRoles(['pro']);
 

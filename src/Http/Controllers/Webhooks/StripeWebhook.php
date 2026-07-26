@@ -52,10 +52,17 @@ class StripeWebhook extends Controller
                 $plan_price_column = ($subscriptionCycle == 'year') ? 'yearly_price_id' : 'monthly_price_id';
                 $updatedPlan = Plan::where($plan_price_column, $stripeSubscription->plan->id)->first();
 
-                $subscription->user->switchPlans($updatedPlan);
+                // A price that no longer maps to a plan row (a retired or
+                // repriced price point — subscribers keep billing at the
+                // price they signed up on) must not break the update: keep
+                // the subscriber on their current plan and still honor the
+                // cancel/renew state below.
+                if ($updatedPlan) {
+                    $subscription->user->switchPlans($updatedPlan);
 
-                $subscription->cycle = $subscriptionCycle;
-                $subscription->plan_id = $updatedPlan->id;
+                    $subscription->cycle = $subscriptionCycle;
+                    $subscription->plan_id = $updatedPlan->id;
+                }
 
                 // this would be true if the user decides to cancel their subscription
                 if (is_null($stripeSubscription->cancel_at)) {

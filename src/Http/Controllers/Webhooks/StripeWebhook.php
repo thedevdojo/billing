@@ -3,14 +3,13 @@
 namespace Devdojo\Billing\Http\Controllers\Webhooks;
 
 use Carbon\Carbon;
+use Devdojo\Billing\Actions\Stripe\FulfillCheckoutSession;
 use Devdojo\Billing\Http\Controllers\Controller;
 use Devdojo\Billing\Models\Plan;
 use Devdojo\Billing\Models\Subscription;
 use Devdojo\Billing\Support\Config;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Stripe\Exception\SignatureVerificationException;
-use Stripe\StripeClient;
 use Stripe\Webhook;
 use UnexpectedValueException;
 
@@ -92,61 +91,9 @@ class StripeWebhook extends Controller
 
     public function fulfill_checkout($session_id, $event): void
     {
-        // Make this function safe to run multiple times,
-        // even concurrently, with the same session ID
-        $cacheKey = 'stripe_checkout_session_'.$session_id;
-        if (Cache::has($cacheKey)) {
-            return; // Session ID already processed, exit early
-        }
-
-        Cache::put($cacheKey, true, now()->addHours(24)); // Store session ID in cache for 24 hours
-
-        // Retrieve the Checkout Session from the API. Resolved through the
-        // container so tests (and hosts) can swap the client.
-        $checkout_session = app(StripeClient::class)->checkout->sessions->retrieve($session_id);
-
-        // Check the Checkout Session's payment_status property
-        // to determine if fulfillment should be peformed
-        if ($checkout_session->payment_status != 'unpaid') {
-
-            $existingSubscription = Subscription::where('vendor_subscription_id', $checkout_session->subscription)->first();
-            if ($existingSubscription) {
-                // This is a failsafe to make sure this method doesn't get called multiple times, if existing subscription, return
-                return;
-            }
-
-            $billable_id = $checkout_session->metadata->billable_id;
-            $billable_type = $checkout_session->metadata->billable_type;
-            $plan_id = $checkout_session->metadata->plan_id;
-            $billing_cycle = $checkout_session->metadata->billing_cycle;
-
-            $userClass = Config::userModel();
-            $user = $userClass::find($billable_id);
-
-            $plan = Plan::find($plan_id);
-
-            // Hosts without a Spatie-compatible role API still get the
-            // subscription row; role sync is best-effort.
-            if ($user && method_exists($user, 'syncRoles')) {
-                $user->syncRoles([]);
-                $user->assignRole($plan->role->name);
-            }
-
-            Subscription::create([
-                'billable_type' => $billable_type,
-                'billable_id' => $billable_id,
-                'plan_id' => $plan_id,
-                'vendor_slug' => 'stripe',
-                'vendor_customer_id' => $checkout_session->customer,
-                'vendor_subscription_id' => $checkout_session->subscription,
-                'cycle' => $billing_cycle,
-                'status' => 'active',
-                'seats' => 1,
-            ]);
-
-            if ($user && method_exists($user, 'clearUserCache')) {
-                $user->clearUserCache();
-            }
-        }
+        // The shared fulfillment action — the same code path the success
+        // page's reconcile uses, so webhook delivery is a redundancy, not
+        // a single point of failure.
+        app(FulfillCheckoutSession::class)($session_id);
     }
 }

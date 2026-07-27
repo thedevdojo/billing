@@ -90,7 +90,10 @@ class Checkout extends Component
             'customer_email' => auth()->user()->email,
             'client_reference_id' => (string) auth()->user()->id,
             'allow_promotion_codes' => true,
-            'success_url' => url(config('devdojo.billing.settings.checkout_success_path', 'subscription/welcome')),
+            // {CHECKOUT_SESSION_ID} is substituted by Stripe — the success
+            // page uses it to reconcile fulfillment directly against the
+            // API, so activation doesn't hinge on webhook delivery alone.
+            'success_url' => url(config('devdojo.billing.settings.checkout_success_path', 'subscription/welcome')).'?session_id={CHECKOUT_SESSION_ID}',
             'cancel_url' => url('billing/checkout'),
         ]);
 

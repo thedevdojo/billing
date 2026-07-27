@@ -1,5 +1,6 @@
 <?php
 
+use Devdojo\Billing\Actions\Stripe\FulfillCheckoutSession;
 use Devdojo\Billing\Livewire\Checkout;
 use Devdojo\Billing\Models\Plan;
 use Devdojo\Billing\Models\Subscription;
@@ -72,7 +73,10 @@ test('checkout creates a stripe session with the plan price and metadata, then r
         ->and($params['mode'])->toBe('subscription')
         ->and($params['metadata']['billable_id'])->toBe($this->user->id)
         ->and($params['metadata']['plan_id'])->toBe($this->pro->id)
-        ->and($params['metadata']['billing_cycle'])->toBe('month');
+        ->and($params['metadata']['billing_cycle'])->toBe('month')
+        // The success page reconciles fulfillment straight from this id, so
+        // activation never hinges on webhook delivery alone.
+        ->and($params['success_url'])->toContain('?session_id={CHECKOUT_SESSION_ID}');
 });
 
 test('checkout.session.completed fulfills the checkout: subscription row + role', function () {
@@ -127,6 +131,62 @@ test('fulfillment is idempotent: a second event for the same session creates not
     postStripeWebhook($this, $event)->assertOk();
 
     expect(Subscription::where('vendor_subscription_id', 'sub_stripe_999')->count())->toBe(1);
+});
+
+test('the fulfillment action creates the subscription directly from a session id (the success-page reconcile path)', function () {
+    $this->stripe->sessionToRetrieve = (object) [
+        'payment_status' => 'paid',
+        'subscription' => 'sub_reconciled_1',
+        'customer' => 'cus_123',
+        'metadata' => (object) [
+            'billable_id' => $this->user->id,
+            'billable_type' => 'user',
+            'plan_id' => $this->pro->id,
+            'billing_cycle' => 'month',
+        ],
+    ];
+
+    $subscription = app(FulfillCheckoutSession::class)('cs_reconcile');
+
+    expect($subscription)->not->toBeNull()
+        ->and($subscription->vendor_subscription_id)->toBe('sub_reconciled_1')
+        ->and($subscription->status)->toBe('active')
+        ->and($this->user->fresh()->hasRole('pro'))->toBeTrue();
+
+    // Reconcile then webhook (or vice versa): the second caller adopts the
+    // existing row instead of creating a duplicate.
+    $again = app(FulfillCheckoutSession::class)('cs_reconcile');
+
+    expect($again->id)->toBe($subscription->id)
+        ->and(Subscription::where('vendor_subscription_id', 'sub_reconciled_1')->count())->toBe(1);
+});
+
+test('an unpaid session is not fulfilled, but the same session fulfills once paid (async payment retry)', function () {
+    $session = [
+        'payment_status' => 'unpaid',
+        'subscription' => 'sub_async_1',
+        'customer' => 'cus_123',
+        'metadata' => (object) [
+            'billable_id' => $this->user->id,
+            'billable_type' => 'user',
+            'plan_id' => $this->pro->id,
+            'billing_cycle' => 'month',
+        ],
+    ];
+    $this->stripe->sessionToRetrieve = (object) $session;
+
+    expect(app(FulfillCheckoutSession::class)('cs_async'))->toBeNull()
+        ->and(Subscription::where('vendor_subscription_id', 'sub_async_1')->exists())->toBeFalse();
+
+    // The payment settles; checkout.session.async_payment_succeeded (or a
+    // later reconcile) retries the SAME session id. The old one-shot cache
+    // flag swallowed this retry — the durable check must not.
+    $this->stripe->sessionToRetrieve = (object) (['payment_status' => 'paid'] + $session);
+
+    $subscription = app(FulfillCheckoutSession::class)('cs_async');
+
+    expect($subscription)->not->toBeNull()
+        ->and(Subscription::where('vendor_subscription_id', 'sub_async_1')->count())->toBe(1);
 });
 
 test('customer.subscription.updated re-plans the local subscription and stamps ends_at on cancel-at-period-end', function () {

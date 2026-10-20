@@ -1,12 +1,14 @@
 <?php
 
 use Devdojo\Billing\Actions\Stripe\FulfillCheckoutSession;
+use Devdojo\Billing\Events\SubscriptionCreated;
 use Devdojo\Billing\Livewire\Checkout;
 use Devdojo\Billing\Models\Plan;
 use Devdojo\Billing\Models\Subscription;
 use Devdojo\Billing\Tests\Models\User;
 use Devdojo\Billing\Tests\Support\FakeStripeClient;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Spatie\Permission\Models\Role;
 use Stripe\StripeClient;
 
@@ -80,6 +82,8 @@ test('checkout creates a stripe session with the plan price and metadata, then r
 });
 
 test('checkout.session.completed fulfills the checkout: subscription row + role', function () {
+    Event::fake([SubscriptionCreated::class]);
+
     $this->stripe->sessionToRetrieve = (object) [
         'payment_status' => 'paid',
         'subscription' => 'sub_stripe_123',
@@ -107,6 +111,11 @@ test('checkout.session.completed fulfills the checkout: subscription row + role'
         ->and($subscription->vendor_customer_id)->toBe('cus_123')
         ->and((int) $subscription->billable_id)->toBe($this->user->id)
         ->and($this->user->fresh()->hasRole('pro'))->toBeTrue();
+
+    // The host app's hook: fired once, with the plan and the person.
+    Event::assertDispatched(SubscriptionCreated::class, fn (SubscriptionCreated $event) => $event->subscription->is($subscription)
+        && $event->plan?->is($this->pro)
+        && (int) $event->billable?->id === $this->user->id);
 });
 
 test('fulfillment is idempotent: a second event for the same session creates nothing new', function () {

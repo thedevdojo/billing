@@ -2,6 +2,7 @@
 
 namespace Devdojo\Billing\Actions\Stripe;
 
+use Devdojo\Billing\Events\SubscriptionCreated;
 use Devdojo\Billing\Models\Plan;
 use Devdojo\Billing\Models\Subscription;
 use Devdojo\Billing\Support\Config;
@@ -72,6 +73,14 @@ class FulfillCheckoutSession
 
             if ($user && method_exists($user, 'clearUserCache')) {
                 $user->clearUserCache();
+            }
+
+            // Fired once per new subscription (existing ones returned above);
+            // listeners must never be able to fail the fulfilment itself.
+            try {
+                SubscriptionCreated::dispatch($subscription, $plan, $user);
+            } catch (\Throwable $e) {
+                report($e);
             }
 
             return $subscription;

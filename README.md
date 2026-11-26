@@ -509,6 +509,7 @@ return [
     'role_model'          => \Spatie\Permission\Models\Role::class,
     'default_role'        => env('BILLING_DEFAULT_ROLE', 'registered'),
     'portal_return_route' => 'settings.subscription',
+    'highlight_plan'      => env('BILLING_HIGHLIGHT_PLAN'),         // plan name the checkout rings "Most popular"; null → middle tier
     'limits' => [
         'admin_bypass' => true,
         'defaults'     => [],

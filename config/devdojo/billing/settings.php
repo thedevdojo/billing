@@ -42,6 +42,16 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Highlighted plan
+    |--------------------------------------------------------------------------
+    | The plan the checkout rings as "Most popular", by name. Null keeps the
+    | default: the middle paid tier when there are three or more, else the top.
+    | A name no active paid plan carries falls back to that default too.
+    */
+    'highlight_plan' => env('BILLING_HIGHLIGHT_PLAN'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Feature limit defaults
     |--------------------------------------------------------------------------
     | Package-level defaults for the HasPlanFeatures trait. The host app's

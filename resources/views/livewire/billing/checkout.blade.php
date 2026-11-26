@@ -7,12 +7,14 @@
         $paidPlans = $plans->filter(fn ($p) => filled($p->monthly_price_id) || filled($p->yearly_price_id)
             || (is_numeric($p->monthly_price) && $p->monthly_price > 0)
             || (is_numeric($p->yearly_price) && $p->yearly_price > 0));
-        // 3+ paid tiers: highlight the middle one (the classic "most
-        // popular" slot); 1–2 tiers: the top tier.
+        // The plan named by settings.highlight_plan, when a paid plan carries
+        // that name; otherwise 3+ paid tiers highlight the middle one (the
+        // classic "most popular" slot) and 1–2 tiers the top tier.
         $sortedPaid = $paidPlans->sortBy([['sort_order', 'asc'], ['id', 'asc']])->values();
-        $highlightId = $sortedPaid->count() >= 3
-            ? $sortedPaid->get(intdiv($sortedPaid->count() - 1, 2))?->id
-            : $sortedPaid->last()?->id;
+        $highlightId = $sortedPaid->firstWhere('name', config('devdojo.billing.settings.highlight_plan'))?->id
+            ?? ($sortedPaid->count() >= 3
+                ? $sortedPaid->get(intdiv($sortedPaid->count() - 1, 2))?->id
+                : $sortedPaid->last()?->id);
 
         // The yearly-savings chip: best discount across paid plans.
         $savings = $paidPlans

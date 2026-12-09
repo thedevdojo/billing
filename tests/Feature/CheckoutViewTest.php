@@ -135,3 +135,29 @@ test('each paddle change-plan modal carries a per-plan id', function () {
         ->assertDontSeeHtml('id="change-plan-modal"')
         ->assertDontSeeHtml('id="modal-title"');
 });
+
+test('checkout rings the configured plan as most popular, else the middle tier', function () {
+    config(['devdojo.billing.settings.billing_provider' => 'stripe']);
+
+    $role = Role::firstOrCreate(['name' => 'pro'], ['guard_name' => 'web']);
+
+    foreach (['Starter' => 10, 'Growth' => 20, 'Scale' => 40] as $name => $price) {
+        Plan::create([
+            'name' => $name, 'description' => $name, 'features' => ['a'],
+            'monthly_price' => (string) $price, 'active' => true, 'role_id' => $role->id, 'sort_order' => $price,
+        ]);
+    }
+
+    $this->actingAs($this->user);
+
+    // Default: the middle of three.
+    Livewire::test(Checkout::class)->assertSeeInOrder(['Starter', 'Most popular', 'Growth', 'Scale']);
+
+    // Named: the first tier carries it instead.
+    config(['devdojo.billing.settings.highlight_plan' => 'Starter']);
+    Livewire::test(Checkout::class)->assertSeeInOrder(['Most popular', 'Starter', 'Growth', 'Scale']);
+
+    // A name no plan carries falls back to the middle.
+    config(['devdojo.billing.settings.highlight_plan' => 'Nope']);
+    Livewire::test(Checkout::class)->assertSeeInOrder(['Starter', 'Most popular', 'Growth']);
+});

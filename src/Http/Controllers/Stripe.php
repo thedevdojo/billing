@@ -2,53 +2,59 @@
 
 namespace Devdojo\Billing\Http\Controllers;
 
+use Devdojo\Billing\Models\Plan;
+use Devdojo\Billing\Support\StripePortal;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Stripe\Exception\ApiErrorException;
 use Stripe\StripeClient;
 use Throwable;
 
 class Stripe extends Controller
 {
-    public function redirect_to_customer_portal(): RedirectResponse
+    /**
+     * Open the customer portal. With ?plan= (and optionally ?cycle=), land on
+     * Stripe's confirmation page for switching to that plan — the proration
+     * preview, payment and 3D Secure all handled there — instead of the
+     * portal home.
+     */
+    public function redirect_to_customer_portal(Request $request, StripePortal $portal): RedirectResponse
     {
-        $latest_active_subscription = auth()->user()->latestSubscription();
+        $subscription = auth()->user()->latestSubscription();
 
-        if (blank($latest_active_subscription?->vendor_customer_id)) {
+        if (blank($subscription?->vendor_customer_id)) {
             return redirect()->to($this->returnUrl());
         }
 
         $stripe = app(StripeClient::class);
+        $params = [
+            'customer' => $subscription->vendor_customer_id,
+            'return_url' => $this->returnUrl(),
+        ];
 
         try {
-            $billingPortal = $stripe->billingPortal->sessions->create([
-                'customer' => $latest_active_subscription->vendor_customer_id,
-                'return_url' => $this->returnUrl(),
-            ]);
-        } catch (ApiErrorException) {
-            // A Stripe account with no default portal configuration can't
-            // open a session. Create a sensible configuration once and retry
-            // against it explicitly — never per-request, so the Stripe
-            // account doesn't fill up with duplicate configurations.
-            $configuration = $stripe->billingPortal->configurations->create([
-                'business_profile' => [
-                    'headline' => config('app.name'),
-                ],
-                'features' => [
-                    'invoice_history' => ['enabled' => true],
-                    'payment_method_update' => ['enabled' => true],
-                    'subscription_cancel' => ['enabled' => true],
-                ],
-                'default_return_url' => $this->returnUrl(),
-            ]);
-
-            $billingPortal = $stripe->billingPortal->sessions->create([
-                'customer' => $latest_active_subscription->vendor_customer_id,
-                'configuration' => $configuration->id,
-                'return_url' => $this->returnUrl(),
-            ]);
+            $params['configuration'] = $portal->configurationId($this->returnUrl());
+        } catch (ApiErrorException $e) {
+            // Stripe's default configuration still opens a portal, just
+            // without plan switching.
+            report($e);
         }
 
-        return redirect()->to($billingPortal->url);
+        if (isset($params['configuration']) && $request->filled('plan')) {
+            try {
+                $flow = $portal->switchFlow($subscription, Plan::find($request->query('plan')), $request->query('cycle'), $this->returnUrl());
+
+                if ($flow) {
+                    return redirect()->to($stripe->billingPortal->sessions->create($params + ['flow_data' => $flow])->url);
+                }
+            } catch (ApiErrorException $e) {
+                // Stripe refused this switch (e.g. a subscription it won't
+                // update); the portal home still lets them manage the plan.
+                report($e);
+            }
+        }
+
+        return redirect()->to($stripe->billingPortal->sessions->create($params)->url);
     }
 
     /**

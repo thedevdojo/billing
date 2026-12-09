@@ -8,10 +8,11 @@
             || (is_numeric($p->monthly_price) && $p->monthly_price > 0)
             || (is_numeric($p->yearly_price) && $p->yearly_price > 0));
         // 3+ paid tiers: highlight the middle one (the classic "most
-        // popular" slot); 1–2 tiers: the top tier.
+        // popular" slot — rounding up on even counts, matching the
+        // marketing pricing page); 1–2 tiers: the top tier.
         $sortedPaid = $paidPlans->sortBy([['sort_order', 'asc'], ['id', 'asc']])->values();
         $highlightId = $sortedPaid->count() >= 3
-            ? $sortedPaid->get(intdiv($sortedPaid->count() - 1, 2))?->id
+            ? $sortedPaid->get(intdiv($sortedPaid->count(), 2))?->id
             : $sortedPaid->last()?->id;
 
         // The yearly-savings chip: best discount across paid plans.
@@ -22,7 +23,20 @@
             ->max();
 
         $isSubscriber = auth()->check() && method_exists(auth()->user(), 'subscriber') && auth()->user()->subscriber();
-        $columns = min(max($plans->count(), 1), 4);
+
+        // The free tier renders as a full-width banner above the paid ladder
+        // (mirroring the marketing pricing page), so the grid only holds paid
+        // plans. Prefer the default plan; fall back to the first unpaid one.
+        $bannerPlan = $plans->first(fn ($p) => ! $paidPlans->contains('id', $p->id) && $p->default)
+            ?? $plans->first(fn ($p) => ! $paidPlans->contains('id', $p->id));
+        $gridPlans = $bannerPlan ? $plans->reject(fn ($p) => $p->id === $bannerPlan->id)->values() : $plans;
+        $columns = min(max($gridPlans->count(), 1), 4);
+
+        // "Current" for the banner follows the same rule as the cards: the
+        // subscribed plan, or the default plan for anyone never subscribed.
+        $bannerIsCurrent = $bannerPlan && ($isSubscriber
+            ? ($userPlan && $userPlan->id === $bannerPlan->id)
+            : (bool) $bannerPlan->default);
     @endphp
 
     <div x-data="{
@@ -45,6 +59,57 @@
             </div>
         @endif
 
+        @if($bannerPlan)
+            @php
+                $bannerFeatures = is_array($bannerPlan->features)
+                    ? $bannerPlan->features
+                    : array_values(array_filter(array_map('trim', explode(',', (string) $bannerPlan->features))));
+            @endphp
+            {{-- Free — the full-width banner above the paid ladder --}}
+            <div @class([
+                'mb-5 flex w-full flex-col gap-6 rounded-2xl bg-white p-6 transition duration-200 dark:bg-neutral-900 lg:flex-row lg:items-center lg:gap-10',
+                'max-w-sm' => $columns === 1,
+                'max-w-3xl' => $columns === 2,
+                'max-w-5xl' => $columns === 3,
+                'max-w-6xl' => $columns === 4,
+                'ring-2 ring-gray-950 dark:ring-white' => $bannerIsCurrent,
+                'ring-1 ring-gray-950/10 dark:ring-white/10' => ! $bannerIsCurrent,
+            ]) dusk="free-plan-banner">
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <h2 class="text-lg font-semibold tracking-tight text-gray-950 dark:text-white">{{ $bannerPlan->name }}</h2>
+                        <span class="text-3xl font-bold tracking-tight text-gray-950 dark:text-white">{{ $bannerPlan->currency ?? '$' }}{{ $bannerPlan->monthly_price ?: '0' }}</span>
+                        <span class="text-xs text-gray-500 dark:text-neutral-400">free forever — no credit card required</span>
+                    </div>
+                    @if($bannerPlan->description)
+                        <p class="mt-2 text-[13px] leading-relaxed text-gray-500 dark:text-neutral-400">{{ $bannerPlan->description }}</p>
+                    @endif
+                    @if(count($bannerFeatures))
+                        <ul class="mt-4 grid gap-x-8 gap-y-2.5 sm:grid-cols-2">
+                            @foreach($bannerFeatures as $feature)
+                                <li class="flex items-start gap-2.5 text-[13px] text-gray-700 dark:text-neutral-300">
+                                    <svg class="mt-0.5 size-4 flex-none text-gray-950 dark:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+                                    <span>{{ $feature }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+                <div class="flex-none lg:self-center">
+                    @if($bannerIsCurrent)
+                        <span class="inline-flex items-center gap-2 rounded-full bg-gray-950 px-4 py-2 text-sm font-semibold text-white dark:bg-white dark:text-gray-950" dusk="current-plan-indicator">
+                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+                            You are on this plan
+                        </span>
+                    @else
+                        <span class="inline-flex items-center rounded-full border border-gray-950/10 px-4 py-2 text-sm font-semibold text-gray-400 dark:border-white/10 dark:text-neutral-500">
+                            Included with every account
+                        </span>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         <div @class([
             'grid w-full gap-5',
             'max-w-sm' => $columns === 1,
@@ -52,7 +117,7 @@
             'max-w-5xl sm:grid-cols-2 lg:grid-cols-3' => $columns === 3,
             'max-w-6xl sm:grid-cols-2 lg:grid-cols-4' => $columns === 4,
         ])>
-            @foreach($plans as $plan)
+            @foreach($gridPlans as $plan)
                 @php
                     $features = is_array($plan->features)
                         ? $plan->features

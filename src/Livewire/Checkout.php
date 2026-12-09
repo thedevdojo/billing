@@ -54,7 +54,7 @@ class Checkout extends Component
         // Stripe prorates the switch — a second Checkout session would stack
         // a second subscription on the same customer.
         if (auth()->user()->subscriber()) {
-            return redirect()->route('stripe.portal');
+            return redirect()->route('stripe.portal', ['plan' => $plan->id, 'cycle' => $this->billing_cycle_selected]);
         }
 
         if (blank(Config::stripe('secret_key'))) {

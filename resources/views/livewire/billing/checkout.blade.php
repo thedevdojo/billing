@@ -117,7 +117,17 @@
                     @endif
 
                     <div class="mt-6 flex flex-1 flex-col justify-end">
-                        @if($isCurrent)
+                        @if($isCurrent && $isSubscriber && config('devdojo.billing.settings.billing_provider') == 'stripe' && $userSubscription?->cycle)
+                            {{-- The same plan on the other cycle is still a switch. --}}
+                            <span x-show="billing_cycle_selected == '{{ $userSubscription->cycle }}'" class="inline-flex h-10 w-full cursor-default items-center justify-center rounded-lg border border-gray-950/10 text-sm font-semibold text-gray-400 dark:border-white/10 dark:text-neutral-500">
+                                You're on {{ $plan->name }}
+                            </span>
+                            <a x-show="billing_cycle_selected != '{{ $userSubscription->cycle }}'" x-cloak
+                                x-bind:href="'{{ route('stripe.portal', ['plan' => $plan->id]) }}&cycle=' + billing_cycle_selected"
+                                class="inline-flex h-10 w-full items-center justify-center rounded-lg border border-gray-950/15 text-sm font-semibold text-gray-950 transition hover:bg-gray-50 dark:border-white/15 dark:text-white dark:hover:bg-white/5">
+                                Switch to <span class="ml-1" x-text="billing_cycle_selected == 'year' ? 'yearly' : 'monthly'"></span>
+                            </a>
+                        @elseif($isCurrent)
                             <span class="inline-flex h-10 w-full cursor-default items-center justify-center rounded-lg border border-gray-950/10 text-sm font-semibold text-gray-400 dark:border-white/10 dark:text-neutral-500">
                                 You're on {{ $plan->name }}
                             </span>
@@ -127,10 +137,10 @@
                             </span>
                         @elseif(config('devdojo.billing.settings.billing_provider') == 'stripe')
                             @if($isSubscriber)
-                                {{-- Plan changes prorate through the portal — never a second checkout. --}}
-                                <a href="{{ route('stripe.portal') }}"
+                                {{-- Plan changes confirm (and prorate) in the portal — never a second checkout. --}}
+                                <a x-bind:href="'{{ route('stripe.portal', ['plan' => $plan->id]) }}&cycle=' + billing_cycle_selected"
                                     class="inline-flex h-10 w-full items-center justify-center rounded-lg border border-gray-950/15 text-sm font-semibold text-gray-950 transition hover:bg-gray-50 dark:border-white/15 dark:text-white dark:hover:bg-white/5">
-                                    Switch in the billing portal
+                                    Switch to {{ $plan->name }}
                                 </a>
                             @else
                                 <button wire:click="redirectToStripeCheckout('{{ $plan->id }}')" wire:loading.attr="disabled" type="button"
